@@ -1,6 +1,9 @@
 from pathlib import Path
 
+import re
+
 from Corpus import Corpus
+from SearchEngine import SearchEngine
 from DataCollector import DataCollector
 from DocumentFactory import DocumentFactory
 
@@ -59,6 +62,10 @@ def main():
         print("3. Consulter les statistiques d'un auteur")
         print("4. Afficher le nombre de mots et de phrases")
         print("5. Récupérer de nouvelles données depuis les API")
+        print("6. Rechercher un mot dans le corpus")
+        print("7. Afficher le concordancier")
+        print("8. Afficher les mots les plus fréquents")
+        print("9. Rechercher des documents par pertinence")
         print("0. Quitter")
 
         choix = input("Votre choix : ").strip()
@@ -78,6 +85,38 @@ def main():
                 print(f"Document {identifiant} : {comptes[0]} mot(s), {comptes[1]} phrase(s)")
         elif choix == "5":
             recuperer_et_sauvegarder(corpus)
+        elif choix == "6":
+            try:
+                passages = corpus.search(input("Expression : "))
+                for passage in passages:
+                    print(passage)
+                if not passages:
+                    print("Aucun résultat.")
+            except re.error:
+                print("Expression régulière invalide.")
+        elif choix == "7":
+            try:
+                expression = input("Expression : ")
+                contexte = int(input("Taille du contexte : "))
+                print(corpus.concorde(expression, contexte).to_string(index=False))
+            except (ValueError, re.error):
+                print("Expression ou taille du contexte invalide.")
+        elif choix == "8":
+            try:
+                corpus.stats(int(input("Nombre de mots : ")))
+            except ValueError:
+                print("Veuillez saisir un nombre valide.")
+        elif choix == "9":
+            try:
+                requete = input("Mots-clés : ")
+                nombre = int(input("Nombre de résultats : "))
+                resultats = SearchEngine(corpus).search(requete, nombre)
+                if resultats.empty:
+                    print("Aucun résultat.")
+                else:
+                    print(resultats.to_string(index=False))
+            except ValueError:
+                print("Veuillez saisir un nombre valide.")
         elif choix == "0":
             print("Au revoir !")
             break

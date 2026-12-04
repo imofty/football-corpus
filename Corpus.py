@@ -1,8 +1,11 @@
 import json
+import re
+from collections import Counter
 import pandas as pd
 
 from Author import Author
 from DocumentFactory import DocumentFactory
+from TextUtils import nettoyer_texte
 
 
 class Corpus:
@@ -22,6 +25,7 @@ class Corpus:
         self.id2doc = {}
         self.ndoc = 0
         self.naut = 0
+        self._joined_text = None
         self._initialized = True
 
     def clear(self):
@@ -29,8 +33,10 @@ class Corpus:
         self.id2doc = {}
         self.ndoc = 0
         self.naut = 0
+        self._joined_text = None
 
     def add_document(self, doc_id, document):
+        self._joined_text = None
         self.id2doc[str(doc_id)] = document
 
         author_names = [document.author or "Unknown"]
@@ -87,10 +93,51 @@ class Corpus:
                         self.authors.pop(author.name)
         self.ndoc = len(self.id2doc)
         self.naut = len(self.authors)
+        if to_remove:
+            self._joined_text = None
         return len(to_remove)
 
     def joined_text(self):
-        return " ".join(doc.text for doc in self.id2doc.values())
+        if self._joined_text is None:
+            self._joined_text = " ".join(doc.text for doc in self.id2doc.values())
+        return self._joined_text
+
+    def search(self, mot_cle, contexte=40):
+        tableau = self.concorde(mot_cle, contexte)
+        return [gauche + motif + droite for gauche, motif, droite
+                in tableau.itertuples(index=False, name=None)]
+
+    def concorde(self, expression, contexte=40):
+        colonnes = ["contexte gauche", "motif trouvé", "contexte droit"]
+        resultats = []
+        if not expression.strip():
+            return pd.DataFrame(columns=colonnes)
+        texte = self.joined_text()
+        contexte = max(0, contexte)
+        for motif in re.finditer(expression, texte, re.IGNORECASE):
+            debut, fin = motif.span()
+            if debut == fin:
+                continue
+            resultats.append([texte[max(0, debut - contexte):debut],
+                              motif.group(), texte[fin:fin + contexte]])
+        return pd.DataFrame(resultats, columns=colonnes)
+
+    def stats(self, n=10):
+        tf, df = Counter(), Counter()
+        for doc in self.id2doc.values():
+            mots = nettoyer_texte(doc.text).split()
+            tf.update(mots)
+            df.update(set(mots))
+        vocab = sorted(tf)
+        self.vocab = {mot: {"id": i, "TF": tf[mot], "DF": df[mot]}
+                      for i, mot in enumerate(vocab)}
+        self.freq = pd.DataFrame([(mot, tf[mot], df[mot]) for mot in vocab],
+                                 columns=["mot", "TF", "DF"])
+        self.freq = self.freq.sort_values(["TF", "mot"], ascending=[False, True])
+        print(f"Nombre de mots différents : {len(vocab)}")
+        print(self.freq.head(max(0, n)).to_string(index=False))
+        return self.freq
+
 
     def save(self, filename):
         rows = []
